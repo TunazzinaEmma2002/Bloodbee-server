@@ -40,6 +40,17 @@ r.post("/:id/join", requireAuth, async (req, res) => {
   res.json({ joined: !joined });
 });
 
+r.patch("/:id", requireAuth, async (req, res) => {
+  const id = oid(req.params.id);
+  const db = await getDb();
+  const c = id && (await db.collection("campaigns").findOne({ _id: id }));
+  if (!c) return res.status(404).json({ error: "Campaign not found" });
+  if (String(c.createdBy) !== String(req.user._id) && req.user.role !== "admin") return res.status(403).json({ error: "Not allowed" });
+  const url = String(req.body?.banner || "");
+  if (!/^https:\/\//.test(url)) return res.status(400).json({ error: "Upload an image first" });
+  await db.collection("campaigns").updateOne({ _id: id }, { $set: { banner: url } });
+  res.json({ ok: true });
+});
 r.delete("/:id", requireAuth, async (req, res) => {
   const id = oid(req.params.id);
   const db = await getDb();
