@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { getDb, oid } from "../lib/db.js";
 import { requireAuth, optionalAuth } from "../middleware/auth.js";
+import { ageOf, ageOk, AGE_MSG } from "../lib/age.js";
 
 const r = Router();
 const GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
@@ -54,7 +55,10 @@ async function db_insert(doc) { return (await getDb()).collection("requests").in
 r.post("/:id/respond", requireAuth, async (req, res) => {
   const id = oid(req.params.id);
   if (!id) return res.status(400).json({ error: "Bad request id" });
-  if (req.user.role !== "donor") return res.status(403).json({ error: "Only donors can respond. Register as a donor first." });
+   if (req.user.role !== "donor") return res.status(403).json({ error: "Only donors can respond. Register as a donor first." });
+  const age = ageOf(req.user.dob);
+  if (age === null) return res.status(400).json({ error: "Please add your date of birth in your dashboard first." });
+  if (!ageOk(age)) return res.status(403).json({ error: AGE_MSG });
   const db = await getDb();
   const doc = await db.collection("requests").findOne({ _id: id, status: "open" });
   if (!doc) return res.status(404).json({ error: "This request is closed" });

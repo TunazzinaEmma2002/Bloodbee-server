@@ -1,10 +1,9 @@
 import { Router } from "express";
 import { getDb, oid, esc } from "../lib/db.js";
 import { requireAuth } from "../middleware/auth.js";
-
+import { dobWindow } from "../lib/age.js";
 const r = Router();
-const SAFE = { password: 0, phone: 0, email: 0 };
-
+const SAFE = { password: 0, phone: 0, email: 0, dob: 0 };
 r.get("/", async (req, res) => {
   const { q, bloodGroup, district, area, sort } = req.query;
   const limit = Math.min(parseInt(req.query.limit) || 24, 60);
@@ -13,8 +12,11 @@ r.get("/", async (req, res) => {
   if (district && district !== "all") filter.district = String(district);
   if (area) filter.area = { $regex: esc(area), $options: "i" };
   if (q) filter.name = { $regex: esc(q), $options: "i" };
+   // Only donors aged 18 or more and under 60 are shown (old accounts without a birth date stay visible until they add it)
+  const w = dobWindow();
+  filter.$or = [{ dob: { $exists: false } }, { dob: "" }, { dob: { $gt: w.min, $lte: w.max } }];
   const db = await getDb();
-  const order = sort === "points" ? { honeyPoints: -1 } : { verified: -1, donations: -1 };
+  const order = sort=== "points" ? { honeyPoints: -1 } : { verified: -1, donations: -1 };
   const donors = await db.collection("users").find(filter, { projection: SAFE }).sort(order).limit(limit).toArray();
   const ids = donors.map((d) => d._id);
   const comments = await db.collection("comments").find({ donorId: { $in: ids } }).sort({ createdAt: -1 }).toArray();
